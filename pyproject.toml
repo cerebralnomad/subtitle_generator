@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "subgen"
+version = "0.1.0"
+description = "Offline SRT subtitle generator for video files"
+readme = "PROJECT_SUMMARY.md"
+license = "GPL-3.0-or-later"
+requires-python = ">=3.10"
+dependencies = [
+    "faster-whisper>=1.1",
+    "srt>=3.5",
+]
+
+[project.scripts]
+subgen = "subgen.cli:main"
+
+[tool.setuptools]
+packages = ["subgen"]

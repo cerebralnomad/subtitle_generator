@@ -10,7 +10,7 @@ An offline desktop app that generates SRT subtitle files from MKV and MP4 video.
 |---|---|
 | Language | Python 3.12 (system: 3.12.3) |
 | Transcription | [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (CTranslate2 Whisper) |
-| Audio extraction | FFmpeg (system 6.1.1) or PyAV |
+| Audio extraction | PyAV (bundled FFmpeg libraries, so no `ffmpeg` binary is needed) |
 | SRT output | [srt](https://github.com/cdown/srt) library |
 | GUI (phase 2) | Qt via PySide6 |
 | Packaging (phase 3) | Flatpak |
@@ -25,7 +25,7 @@ Dev machine notes: Ubuntu, NVIDIA GTX 1050 available (CUDA may work for small/ba
 - Project folder, `.venv`, `.gitignore`, this summary
 - GitHub repository
 
-### Phase 1: CLI
+### Phase 1: CLI (working)
 - `subgen input.mkv [-o out.srt] [--model small] [--language auto]`
 - Extract audio track to 16 kHz mono with FFmpeg
 - Transcribe with faster-whisper (VAD filtering on), write SRT
@@ -42,10 +42,31 @@ Dev machine notes: Ubuntu, NVIDIA GTX 1050 available (CUDA may work for small/ba
 - Bundle FFmpeg and the chosen Whisper model(s) in the package
 - No network permission in `finish-args`
 
+## Usage (CLI)
+
+```sh
+source .venv/bin/activate
+pip install -e .                          # once
+python tools/download_model.py small      # once, needs internet; saves to ./models
+subgen video.mkv                          # writes video.srt next to the video
+subgen video.mp4 -m tiny -l en -o out.srt
+subgen video.mkv --list-tracks            # pick another audio stream with --audio-track N
+subgen --list-models
+```
+
+Models are looked up by name in `$SUBGEN_MODELS_DIR`, `./models`, `~/.local/share/subgen/models` and `/app/share/subgen/models` (Flatpak), or `-m` can be a path. `--device cuda` needs the CUDA 12 cuBLAS and cuDNN 9 libraries, which aren't installed yet.
+
+## Code layout
+
+- `subgen/core.py`: audio decoding, transcription, SRT writing (reused by the GUI)
+- `subgen/models.py`: finding local models (never downloads)
+- `subgen/cli.py`: command-line interface
+- `tools/download_model.py`: dev-time model download
+
 ## Status
 
 - [x] Phase 0 setup started (venv created, no dependencies installed yet)
 - [x] GitHub repo (github.com/cerebralnomad/subtitle_generator, GPL-3.0)
-- [ ] Phase 1 CLI
+- [x] Phase 1 CLI: first version, tested on MKV and MP4 clips with the tiny model
 - [ ] Phase 2 GUI
 - [ ] Phase 3 Flatpak
