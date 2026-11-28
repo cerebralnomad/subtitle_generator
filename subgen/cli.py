@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from . import __version__
-from .core import TranscribeOptions, list_audio_tracks, transcribe, write_srt
+from .core import CueOptions, TranscribeOptions, list_audio_tracks, transcribe, write_srt
 from .models import ModelNotFoundError, available_models
 
 
@@ -33,6 +33,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--audio-track", type=int, default=0, help="audio stream index (default: 0)")
     p.add_argument("--list-tracks", action="store_true", help="list the video's audio tracks and exit")
     p.add_argument("--list-models", action="store_true", help="list installed models and exit")
+    p.add_argument("--max-cue-seconds", type=float, default=7.0,
+                   help="longest time one subtitle stays on screen (default: 7)")
+    p.add_argument("--max-line-chars", type=int, default=42,
+                   help="wrap subtitles to two lines above this length (default: 42)")
     p.add_argument("--threads", type=int, default=0, help="CPU threads (default: auto)")
     p.add_argument("-f", "--force", action="store_true", help="overwrite an existing .srt")
     p.add_argument("-q", "--quiet", action="store_true", help="no progress output")
@@ -81,6 +85,11 @@ def main(argv: list[str] | None = None) -> int:
         vad=not args.no_vad,
         audio_track=args.audio_track,
         threads=args.threads,
+        cues=CueOptions(
+            max_duration=args.max_cue_seconds,
+            line_chars=args.max_line_chars,
+            max_chars=2 * args.max_line_chars,
+        ),
     )
 
     def progress(done: float, total: float, text: str) -> None:

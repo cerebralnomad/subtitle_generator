@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import datetime as dt
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
 import srt
 
+from .cues import CueOptions, finalize, group_words
 from .models import resolve_model
 
 SAMPLE_RATE = 16000
@@ -28,6 +28,14 @@ class TranscribeOptions:
     vad: bool = True
     audio_track: int = 0  # index among the file's audio streams
     threads: int = 0  # 0 = library default
+    cues: CueOptions = field(default_factory=CueOptions)
+
+
+@dataclass
+class _SegWord:
+    start: float
+    end: float
+    word: str
 
 
 @dataclass
@@ -107,23 +115,20 @@ def transcribe(
         task=options.task,
         beam_size=options.beam_size,
         vad_filter=options.vad,
+        word_timestamps=True,
     )
 
-    subtitles: list[srt.Subtitle] = []
+    cues = []
     for seg in segments:  # generator: transcription happens as we iterate
         text = seg.text.strip()
-        if text:
-            subtitles.append(
-                srt.Subtitle(
-                    index=len(subtitles) + 1,
-                    start=dt.timedelta(seconds=seg.start),
-                    end=dt.timedelta(seconds=seg.end),
-                    content=text,
-                )
-            )
+        if seg.words:
+            cues.extend(group_words(seg.words, options.cues))
+        elif text:  # no word timings (rare): fall back to the segment
+            cues.extend(group_words([_SegWord(seg.start, seg.end, text)], options.cues))
         if progress:
             progress(min(seg.end, duration), duration, text)
 
+    subtitles = finalize(cues, options.cues)
     if progress:
         progress(duration, duration, "")
 

@@ -60,7 +60,9 @@ Models are looked up by name in `$SUBGEN_MODELS_DIR`, `./models`, `~/.local/shar
 
 - `subgen/core.py`: audio decoding, transcription, SRT writing (reused by the GUI)
 - `subgen/models.py`: finding local models (never downloads)
+- `subgen/cues.py`: builds subtitle cues from word timestamps (start when speech starts, split at pauses, max 7 s, two lines of 42 chars)
 - `subgen/cli.py`: command-line interface
+- `tests/`: `python -m unittest discover tests`
 - `tools/download_model.py`: dev-time model download
 
 ## Status
