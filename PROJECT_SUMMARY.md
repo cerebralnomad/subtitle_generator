@@ -45,7 +45,7 @@ Dev machine notes: Ubuntu, NVIDIA GTX 1050 available (CUDA may work for small/ba
 ## Status
 
 - [x] Phase 0 setup started (venv created, no dependencies installed yet)
-- [ ] GitHub repo
+- [x] GitHub repo (github.com/cerebralnomad/subtitle_generator, GPL-3.0)
 - [ ] Phase 1 CLI
 - [ ] Phase 2 GUI
 - [ ] Phase 3 Flatpak
