@@ -1,0 +1,31 @@
+# Virtual environment
+.venv/
+venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# Downloaded Whisper models (bundled separately, not committed)
+models/
+
+# Test media and generated output
+*.mkv
+*.mp4
+*.wav
+*.srt
+
+# Flatpak build dirs
+.flatpak-builder/
+build-dir/
+repo/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
