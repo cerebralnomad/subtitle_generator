@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QLocale, QObject, QSettings, Qt, QThread, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QLocale, QLoggingCategory, QObject, QSettings, Qt, QThread, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
@@ -496,6 +496,10 @@ class MainWindow(QMainWindow):
 
 def main(argv: Optional[list[str]] = None) -> int:
     argv = sys.argv if argv is None else argv
+    # Native-script language names make Qt log "OpenType support missing for
+    # <font>, script N" (info level) for fonts without those tables. The text still
+    # renders, so hide them. QT_LOGGING_RULES still overrides this.
+    QLoggingCategory.setFilterRules("qt.text.font.db.info=false")
     app = QApplication(argv)
     app.setApplicationName("subgen")
     app.setApplicationDisplayName(APP_NAME)
