@@ -26,7 +26,7 @@ Dev machine notes: Ubuntu, NVIDIA GTX 1050 available (CUDA may work for small/ba
 - GitHub repository
 
 ### Phase 1: CLI (working)
-- `subgen input.mkv [-o out.srt] [--model small] [--language auto]`
+- `subgen input.mkv [-o out.srt] [--model turbo] [--language en]`
 - Extract audio track to 16 kHz mono with FFmpeg
 - Transcribe with faster-whisper (VAD filtering on), write SRT
 - Load model from a local directory; fail clearly if missing
@@ -47,15 +47,17 @@ Dev machine notes: Ubuntu, NVIDIA GTX 1050 available (CUDA may work for small/ba
 ```sh
 source .venv/bin/activate
 pip install -e .                          # once
-python tools/download_model.py small      # once, needs internet; saves to ./models
+python tools/download_model.py turbo      # once, needs internet; saves to ./models
 subgen video.mkv                          # writes video.srt next to the video
-subgen video.mp4 -m tiny -o out.srt
+subgen video.mp4 -m small -o out.srt      # faster, for clear dialogue
 subgen video.mkv -l fr                   # French; picks the French audio track ('-l auto' detects)
 subgen video.mkv --list-tracks            # pick another audio stream with --audio-track N
 subgen --list-models
 ```
 
 Models are looked up by name in `$SUBGEN_MODELS_DIR`, `./models`, `~/.local/share/subgen/models` and `/app/share/subgen/models` (Flatpak), or `-m` can be a path. `--device cuda` needs the CUDA 12 cuBLAS and cuDNN 9 libraries, which aren't installed yet.
+
+Model choice: `turbo` is the default (most accurate; ~2.7x real time on the dev machine, a 2h08m film took 48 min). `small` is about twice as fast and lighter on RAM but misses more lines, so it suits clear dialogue, quick drafts, older hardware and `--translate`. `subgen --help` explains this for users.
 
 Audio defaults (learned from a full-movie test): English, the main track in that language (audio-description and commentary tracks are skipped), centre-weighted downmix for 5.1 so dialogue isn't buried, and no speech filter (`--vad` turns it on: faster, but it dropped battle-scene dialogue).
 

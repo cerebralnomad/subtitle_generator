@@ -12,15 +12,36 @@ from .models import ModelNotFoundError, available_models
 from .progress import TerminalProgress, fmt_time
 
 
+MODEL_HELP = """\
+choosing a model:
+  turbo  (default) Most accurate. Catches more lines in noisy scenes, accents
+         and names. About 2.5x faster than real time on an 8-core CPU, so a
+         2-hour film takes around 45-50 minutes. Needs about 3.5 GB of RAM for a film.
+  small  About twice as fast as turbo and needs about 2 GB of RAM, but misses
+         more lines. Pick it for clear dialogue (a sitcom, an interview, a
+         lecture), for a quick draft, or on an older or low-memory computer.
+         Also better than turbo with --translate.
+
+  examples:
+    subgen movie.mkv                  # turbo, English
+    subgen episode.mkv -m small       # faster, fine for clean dialogue
+
+  Install a model once with: python tools/download_model.py turbo
+"""
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="subgen",
         description="Generate SRT subtitles from a video file, fully offline.",
+        epilog=MODEL_HELP,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("video", type=Path, nargs="?", help="input video (MKV, MP4, ...)")
     p.add_argument("-o", "--output", type=Path, help="output .srt (default: next to the video)")
-    p.add_argument("-m", "--model", default="small",
-                   help="model name in the models folder, or a path to one (default: small)")
+    p.add_argument("-m", "--model", default="turbo",
+                   help="model name (turbo, small, ...) or a path to a model folder; "
+                        "see 'choosing a model' below (default: turbo)")
     p.add_argument("-l", "--language", default="en",
                    help="spoken language code such as en, de, ja, or 'auto' to detect (default: en)")
     p.add_argument("--translate", action="store_true", help="translate the speech into English")

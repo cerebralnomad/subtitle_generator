@@ -21,7 +21,7 @@ StageCallback = Callable[[str], None]
 
 @dataclass
 class TranscribeOptions:
-    model: str = "small"
+    model: str = "turbo"
     language: Optional[str] = "en"  # None = auto-detect
     task: str = "transcribe"  # or "translate" (to English)
     device: str = "cpu"
@@ -164,16 +164,17 @@ def load_audio(path: Path, audio_track: int = 0, channels: str = "auto"):
         resampler = av.AudioResampler(format="fltp", layout=stream.layout.name, rate=SAMPLE_RATE)
         names = [c.name for c in stream.layout.channels]
         chunks = []
+        # Mix each chunk down as it arrives: holding all six channels of a
+        # two-hour film at once would take several GB of RAM.
         for frame in container.decode(stream):
             for out in resampler.resample(frame):
-                chunks.append(out.to_ndarray())
+                chunks.append(_mix_to_mono(out.to_ndarray(), names, channels))
         for out in resampler.resample(None):
-            chunks.append(out.to_ndarray())
+            chunks.append(_mix_to_mono(out.to_ndarray(), names, channels))
 
     if not chunks:
         raise ValueError(f"No audio decoded from {path}")
-    planes = np.concatenate(chunks, axis=1)
-    mono = _mix_to_mono(planes, names, channels)
+    mono = np.concatenate(chunks)
     peak = float(np.abs(mono).max()) or 1.0
     if peak > 1.0:
         mono /= peak
