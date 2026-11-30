@@ -4,30 +4,35 @@ from __future__ import annotations
 
 import argparse
 import sys
+import textwrap
 from pathlib import Path
 
 from . import __version__
-from .core import CueOptions, TranscribeOptions, list_audio_tracks, transcribe, write_srt
-from .models import ModelNotFoundError, available_models
+from .core import CueOptions, default_output, TranscribeOptions, list_audio_tracks, transcribe, write_srt
+from .models import DEFAULT_MODEL, MODEL_NOTES, ModelNotFoundError, available_models
 from .progress import TerminalProgress, fmt_time
 
 
-MODEL_HELP = """\
-choosing a model:
-  turbo  (default) Most accurate. Catches more lines in noisy scenes, accents
-         and names. About 2.5x faster than real time on an 8-core CPU, so a
-         2-hour film takes around 45-50 minutes. Needs about 3.5 GB of RAM for a film.
-  small  About twice as fast as turbo and needs about 2 GB of RAM, but misses
-         more lines. Pick it for clear dialogue (a sitcom, an interview, a
-         lecture), for a quick draft, or on an older or low-memory computer.
-         Also better than turbo with --translate.
+def _model_help() -> str:
+    lines = ["choosing a model:"]
+    for name, note in MODEL_NOTES.items():
+        if name == DEFAULT_MODEL:
+            note = "(default) " + note
+        body = textwrap.wrap(note, 66, break_on_hyphens=False)
+        lines.append(f"  {name:<7}{body[0]}")
+        lines.extend(" " * 9 + b for b in body[1:])
+    lines += [
+        "",
+        "  examples:",
+        "    subgen movie.mkv                  # turbo, English",
+        "    subgen episode.mkv -m small       # faster, fine for clean dialogue",
+        "",
+        "  Install a model once with: python tools/download_model.py turbo",
+    ]
+    return "\n".join(lines) + "\n"
 
-  examples:
-    subgen movie.mkv                  # turbo, English
-    subgen episode.mkv -m small       # faster, fine for clean dialogue
 
-  Install a model once with: python tools/download_model.py turbo
-"""
+MODEL_HELP = _model_help()
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -39,7 +44,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("video", type=Path, nargs="?", help="input video (MKV, MP4, ...)")
     p.add_argument("-o", "--output", type=Path, help="output .srt (default: next to the video)")
-    p.add_argument("-m", "--model", default="turbo",
+    p.add_argument("-m", "--model", default=DEFAULT_MODEL,
                    help="model name (turbo, small, ...) or a path to a model folder; "
                         "see 'choosing a model' below (default: turbo)")
     p.add_argument("-l", "--language", default="en",
@@ -92,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
             print(line)
         return 0
 
-    output: Path = args.output or video.with_suffix(".srt")
+    output: Path = args.output or default_output(video)
     if output.exists() and not args.force:
         print(f"error: {output} already exists (use --force to overwrite)", file=sys.stderr)
         return 2

@@ -20,6 +20,23 @@ MODEL_REPOS = {
     "turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
 }
 
+# Plain-language advice shown by `subgen --help` and in the GUI, in the order
+# offered to users. Other installed models are listed after these.
+MODEL_NOTES = {
+    "turbo": (
+        "Most accurate. Catches more lines in noisy scenes, accents and names. "
+        "About 2.5x faster than real time on an 8-core CPU, so a 2-hour film "
+        "takes around 45-50 minutes. Needs about 3.5 GB of RAM for a film."
+    ),
+    "small": (
+        "About twice as fast as turbo and needs about 2 GB of RAM, but misses "
+        "more lines. Pick it for clear dialogue (a sitcom, an interview, a "
+        "lecture), for a quick draft, or on an older or low-memory computer. "
+        "Also better than turbo when translating."
+    ),
+}
+DEFAULT_MODEL = "turbo"
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 

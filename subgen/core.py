@@ -1,4 +1,4 @@
-"""Transcription pipeline shared by the CLI and (later) the GUI."""
+"""Transcription pipeline shared by the CLI and the GUI."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Callable, Optional
 import srt
 
 from .cues import CueOptions, finalize, group_words
-from .models import resolve_model
+from .models import DEFAULT_MODEL, resolve_model
 
 SAMPLE_RATE = 16000
 
@@ -17,11 +17,29 @@ SAMPLE_RATE = 16000
 ProgressCallback = Callable[[float, float, str], None]
 # stage(description), called as each slow step begins
 StageCallback = Callable[[str], None]
+# cancel() -> True to stop; polled while decoding and transcribing
+CancelCheck = Callable[[], bool]
+
+
+class Cancelled(Exception):
+    """Raised by transcribe() when its cancel check returns True."""
+
+
+def languages() -> list[str]:
+    """Whisper's spoken-language codes (ISO 639-1 where one exists)."""
+    from faster_whisper.tokenizer import _LANGUAGE_CODES
+
+    return list(_LANGUAGE_CODES)
+
+
+def default_output(video: Path) -> Path:
+    """Where the SRT goes when no path is given: next to the video."""
+    return video.with_suffix(".srt")
 
 
 @dataclass
 class TranscribeOptions:
-    model: str = "turbo"
+    model: str = DEFAULT_MODEL
     language: Optional[str] = "en"  # None = auto-detect
     task: str = "transcribe"  # or "translate" (to English)
     device: str = "cpu"
@@ -143,7 +161,12 @@ def _mix_to_mono(planes, names: list[str], mode: str):
     return planes[use].mean(axis=0)
 
 
-def load_audio(path: Path, audio_track: int = 0, channels: str = "auto"):
+def load_audio(
+    path: Path,
+    audio_track: int = 0,
+    channels: str = "auto",
+    cancel: Optional[CancelCheck] = None,
+):
     """Decode one audio stream to 16 kHz mono float32 using PyAV.
 
     channels: "auto" (centre-weighted for surround, plain mix otherwise),
@@ -166,7 +189,9 @@ def load_audio(path: Path, audio_track: int = 0, channels: str = "auto"):
         chunks = []
         # Mix each chunk down as it arrives: holding all six channels of a
         # two-hour film at once would take several GB of RAM.
-        for frame in container.decode(stream):
+        for n, frame in enumerate(container.decode(stream)):
+            if cancel and n % 500 == 0 and cancel():
+                raise Cancelled()
             for out in resampler.resample(frame):
                 chunks.append(_mix_to_mono(out.to_ndarray(), names, channels))
         for out in resampler.resample(None):
@@ -204,6 +229,7 @@ def transcribe(
     options: TranscribeOptions,
     progress: Optional[ProgressCallback] = None,
     stage: Optional[StageCallback] = None,
+    cancel: Optional[CancelCheck] = None,
 ) -> TranscribeResult:
     stage = stage or (lambda _msg: None)
     from faster_whisper import WhisperModel
@@ -220,6 +246,8 @@ def transcribe(
         cpu_threads=options.threads,
         local_files_only=True,
     )
+    if cancel and cancel():
+        raise Cancelled()
 
     tracks = audio_tracks(video)
     if options.audio_track is None:
@@ -230,7 +258,7 @@ def transcribe(
         raise ValueError(f"Audio track {options.audio_track} requested, but the file has {len(tracks)}")
 
     stage(f"Decoding audio track {track.describe()}")
-    audio = load_audio(video, track.index, options.channels)
+    audio = load_audio(video, track.index, options.channels, cancel)
     duration = len(audio) / SAMPLE_RATE
 
     stage("Detecting speech" if options.language else "Detecting speech and language")
@@ -250,6 +278,8 @@ def transcribe(
     cues = []
     recent: list[str] = []
     for seg in segments:  # generator: transcription happens as we iterate
+        if cancel and cancel():
+            raise Cancelled()
         text = seg.text.strip()
         if _is_hallucination(seg, text, recent):
             text = ""
