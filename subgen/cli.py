@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import argparse
 import sys
-import time
 from pathlib import Path
 
 from . import __version__
 from .core import CueOptions, TranscribeOptions, list_audio_tracks, transcribe, write_srt
 from .models import ModelNotFoundError, available_models
+from .progress import TerminalProgress, fmt_time
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -42,11 +42,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-q", "--quiet", action="store_true", help="no progress output")
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return p
-
-
-def fmt_time(seconds: float) -> str:
-    seconds = int(seconds)
-    return f"{seconds // 3600:d}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -92,20 +87,19 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
 
-    def progress(done: float, total: float, text: str) -> None:
-        pct = 100 * done / total if total else 100
-        line = f"\r[{pct:5.1f}%] {fmt_time(done)} / {fmt_time(total)}  {text[:60]}"
-        sys.stderr.write(line.ljust(100)[:100])
-        sys.stderr.flush()
-
-    start = time.monotonic()
+    display = None if args.quiet else TerminalProgress()
     try:
-        result = transcribe(video, options, None if args.quiet else progress)
+        result = transcribe(
+            video,
+            options,
+            progress=display.update if display else None,
+            stage=display.stage if display else None,
+        )
     except ModelNotFoundError as e:
         print(f"error: {e}", file=sys.stderr)
         return 3
     except KeyboardInterrupt:
-        print("\ninterrupted", file=sys.stderr)
+        print(f"\ninterrupted after {fmt_time(display.elapsed()) if display else '?'}", file=sys.stderr)
         return 130
     except Exception as e:  # decoding or model errors
         print(f"\nerror: {e}", file=sys.stderr)
@@ -114,13 +108,15 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     write_srt(result.subtitles, output)
-    if not args.quiet:
-        elapsed = time.monotonic() - start
-        sys.stderr.write("\n")
+    if display:
+        display.finish()
+        elapsed = display.elapsed()
+        speed = result.duration / elapsed if elapsed else 0
         print(
-            f"Wrote {len(result.subtitles)} subtitles to {output}\n"
-            f"Language: {result.language} ({result.language_probability:.0%}), "
-            f"audio {fmt_time(result.duration)}, took {fmt_time(elapsed)}",
+            f"\nDone. Wrote {len(result.subtitles)} subtitles to {output}\n"
+            f"Language: {result.language} ({result.language_probability:.0%})\n"
+            f"Audio length: {fmt_time(result.duration)}\n"
+            f"Total time:   {fmt_time(elapsed)} ({speed:.1f}x real time)",
             file=sys.stderr,
         )
     return 0

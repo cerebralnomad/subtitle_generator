@@ -15,6 +15,8 @@ SAMPLE_RATE = 16000
 
 # progress(done_seconds, total_seconds, latest_text)
 ProgressCallback = Callable[[float, float, str], None]
+# stage(description), called as each slow step begins
+StageCallback = Callable[[str], None]
 
 
 @dataclass
@@ -91,13 +93,16 @@ def transcribe(
     video: Path,
     options: TranscribeOptions,
     progress: Optional[ProgressCallback] = None,
+    stage: Optional[StageCallback] = None,
 ) -> TranscribeResult:
+    stage = stage or (lambda _msg: None)
     from faster_whisper import WhisperModel
 
     model_dir = resolve_model(options.model)
     compute_type = options.compute_type
     if compute_type == "default" and options.device == "cpu":
         compute_type = "int8"  # fastest on CPU; models ship as float16
+    stage(f"Loading model '{options.model}'")
     model = WhisperModel(
         str(model_dir),
         device=options.device,
@@ -106,9 +111,11 @@ def transcribe(
         local_files_only=True,
     )
 
+    stage("Decoding audio")
     audio = load_audio(video, options.audio_track)
     duration = len(audio) / SAMPLE_RATE
 
+    stage("Detecting speech" if options.language else "Detecting speech and language")
     segments, info = model.transcribe(
         audio,
         language=options.language,
@@ -118,6 +125,7 @@ def transcribe(
         word_timestamps=True,
     )
 
+    stage("Transcribing")
     cues = []
     for seg in segments:  # generator: transcription happens as we iterate
         text = seg.text.strip()
