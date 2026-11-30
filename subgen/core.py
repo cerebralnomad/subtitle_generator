@@ -22,13 +22,16 @@ StageCallback = Callable[[str], None]
 @dataclass
 class TranscribeOptions:
     model: str = "small"
-    language: Optional[str] = None  # None = auto-detect
+    language: Optional[str] = "en"  # None = auto-detect
     task: str = "transcribe"  # or "translate" (to English)
     device: str = "cpu"
     compute_type: str = "default"  # int8 on CPU, float16 on CUDA
     beam_size: int = 5
-    vad: bool = True
-    audio_track: int = 0  # index among the file's audio streams
+    # Speech-detection filter. Faster, but drops lines shouted over loud music
+    # or effects, so it is off by default.
+    vad: bool = False
+    audio_track: Optional[int] = None  # None = pick by language, skipping commentary/AD
+    channels: str = "auto"  # see load_audio
     threads: int = 0  # 0 = library default
     cues: CueOptions = field(default_factory=CueOptions)
 
@@ -43,13 +46,109 @@ class _SegWord:
 @dataclass
 class TranscribeResult:
     subtitles: list[srt.Subtitle]
+    track: "AudioTrack"
     language: str
     language_probability: float
     duration: float
 
 
-def load_audio(path: Path, audio_track: int = 0):
-    """Decode one audio stream of a media file to 16 kHz mono float32 using PyAV."""
+# ISO 639-2 codes in MKV/MP4 metadata -> Whisper's ISO 639-1 codes.
+_LANG3 = {
+    "eng": "en", "fre": "fr", "fra": "fr", "ger": "de", "deu": "de", "spa": "es",
+    "ita": "it", "por": "pt", "dut": "nl", "nld": "nl", "rus": "ru", "jpn": "ja",
+    "chi": "zh", "zho": "zh", "kor": "ko", "pol": "pl", "swe": "sv", "nor": "no",
+    "dan": "da", "fin": "fi", "tur": "tr", "ara": "ar", "heb": "he", "hin": "hi",
+    "cze": "cs", "ces": "cs", "gre": "el", "ell": "el", "hun": "hu", "ukr": "uk",
+}
+# Track titles that mean "not the main dialogue".
+_SECONDARY = ("commentary", "description", "descriptive", " ad", "(ad)", "visually impaired")
+
+
+@dataclass
+class AudioTrack:
+    index: int  # position among the file's audio streams
+    codec: str
+    channels: int
+    language: Optional[str]  # ISO 639-1, or None if untagged
+    title: str
+
+    @property
+    def secondary(self) -> bool:
+        t = f" {self.title.lower()} "
+        return any(k in t for k in _SECONDARY)
+
+    def describe(self) -> str:
+        lang = self.language or "und"
+        desc = f"{self.index}: {self.codec}, {self.channels}ch, {lang}"
+        return f"{desc} ({self.title})" if self.title else desc
+
+
+def _lang_code(tag: Optional[str]) -> Optional[str]:
+    if not tag or tag.lower() in ("und", "unk", "mul", "zxx"):
+        return None
+    tag = tag.lower()
+    return _LANG3.get(tag, tag if len(tag) == 2 else None)
+
+
+def audio_tracks(path: Path) -> list[AudioTrack]:
+    import av
+
+    with av.open(str(path)) as container:
+        return [
+            AudioTrack(
+                index=i,
+                codec=s.codec_context.name,
+                channels=s.channels,
+                language=_lang_code(s.metadata.get("language")),
+                title=s.metadata.get("title", ""),
+            )
+            for i, s in enumerate(container.streams.audio)
+        ]
+
+
+def list_audio_tracks(path: Path) -> list[str]:
+    return [t.describe() for t in audio_tracks(path)]
+
+
+def choose_track(tracks: list[AudioTrack], language: Optional[str]) -> AudioTrack:
+    """Pick the main-dialogue track in the wanted language, else the first main track."""
+    if not tracks:
+        raise ValueError("no audio tracks")
+    main = [t for t in tracks if not t.secondary] or tracks
+    if language:
+        for t in main:
+            if t.language == language:
+                return t
+    return main[0]
+
+
+def _mix_to_mono(planes, names: list[str], mode: str):
+    """Combine decoded channels into one dialogue-friendly mono signal.
+
+    Film mixes put dialogue in the centre channel. A plain downmix blends it
+    with music and effects from five other speakers, which is where speech
+    detection and transcription lose lines, so by default we lean on the centre.
+    """
+    import numpy as np
+
+    idx = {n: i for i, n in enumerate(names)}
+    if mode != "mix" and "FC" in idx and len(names) > 2:
+        mono = planes[idx["FC"]].copy()
+        if mode == "auto":  # keep a little of the front pair for off-centre lines
+            for n in ("FL", "FR"):
+                if n in idx:
+                    mono += 0.3 * planes[idx[n]]
+        return mono
+    use = [i for n, i in idx.items() if n != "LFE"] or list(range(len(names)))
+    return planes[use].mean(axis=0)
+
+
+def load_audio(path: Path, audio_track: int = 0, channels: str = "auto"):
+    """Decode one audio stream to 16 kHz mono float32 using PyAV.
+
+    channels: "auto" (centre-weighted for surround, plain mix otherwise),
+    "center" (centre channel only) or "mix" (equal downmix).
+    """
     import av
     import numpy as np
 
@@ -62,7 +161,8 @@ def load_audio(path: Path, audio_track: int = 0):
                 f"Audio track {audio_track} requested, but {path.name} has {len(streams)}"
             )
         stream = streams[audio_track]
-        resampler = av.AudioResampler(format="s16", layout="mono", rate=SAMPLE_RATE)
+        resampler = av.AudioResampler(format="fltp", layout=stream.layout.name, rate=SAMPLE_RATE)
+        names = [c.name for c in stream.layout.channels]
         chunks = []
         for frame in container.decode(stream):
             for out in resampler.resample(frame):
@@ -72,21 +172,30 @@ def load_audio(path: Path, audio_track: int = 0):
 
     if not chunks:
         raise ValueError(f"No audio decoded from {path}")
-    audio = np.concatenate(chunks, axis=1).reshape(-1)
-    return audio.astype(np.float32) / 32768.0
+    planes = np.concatenate(chunks, axis=1)
+    mono = _mix_to_mono(planes, names, channels)
+    peak = float(np.abs(mono).max()) or 1.0
+    if peak > 1.0:
+        mono /= peak
+    return mono.astype(np.float32)
 
 
-def list_audio_tracks(path: Path) -> list[str]:
-    import av
+# Phrases Whisper invents over music or silence (learned from YouTube captions).
+_HALLUCINATIONS = (
+    "thank you for watching", "thanks for watching", "please subscribe",
+    "subtitles by", "subtitled by", "transcribed by", "amara.org", "captions by",
+)
 
-    with av.open(str(path)) as container:
-        out = []
-        for i, s in enumerate(container.streams.audio):
-            lang = s.metadata.get("language", "und")
-            title = s.metadata.get("title", "")
-            desc = f"{i}: {s.codec_context.name}, {s.channels}ch, {lang}"
-            out.append(f"{desc} ({title})" if title else desc)
-        return out
+
+def _is_hallucination(seg, text: str, recent: list[str]) -> bool:
+    low = text.lower()
+    if any(h in low for h in _HALLUCINATIONS):
+        return True
+    # Unsure and probably not speech (stricter than Whisper's own cut-off).
+    if seg.no_speech_prob > 0.6 and seg.avg_logprob < -0.7:
+        return True
+    # The same line three times running is a decoding loop, not dialogue.
+    return len(recent) >= 2 and recent[-1] == recent[-2] == low and len(low) > 15
 
 
 def transcribe(
@@ -111,8 +220,16 @@ def transcribe(
         local_files_only=True,
     )
 
-    stage("Decoding audio")
-    audio = load_audio(video, options.audio_track)
+    tracks = audio_tracks(video)
+    if options.audio_track is None:
+        track = choose_track(tracks, options.language)
+    elif options.audio_track < len(tracks):
+        track = tracks[options.audio_track]
+    else:
+        raise ValueError(f"Audio track {options.audio_track} requested, but the file has {len(tracks)}")
+
+    stage(f"Decoding audio track {track.describe()}")
+    audio = load_audio(video, track.index, options.channels)
     duration = len(audio) / SAMPLE_RATE
 
     stage("Detecting speech" if options.language else "Detecting speech and language")
@@ -123,13 +240,22 @@ def transcribe(
         beam_size=options.beam_size,
         vad_filter=options.vad,
         word_timestamps=True,
+        # Feeding each window's text into the next makes long films prone to
+        # skipping or looping; independent windows are more robust.
+        condition_on_previous_text=False,
     )
 
     stage("Transcribing")
     cues = []
+    recent: list[str] = []
     for seg in segments:  # generator: transcription happens as we iterate
         text = seg.text.strip()
-        if seg.words:
+        if _is_hallucination(seg, text, recent):
+            text = ""
+        recent = (recent + [text.lower()])[-3:]
+        if not text:
+            pass
+        elif seg.words:
             cues.extend(group_words(seg.words, options.cues))
         elif text:  # no word timings (rare): fall back to the segment
             cues.extend(group_words([_SegWord(seg.start, seg.end, text)], options.cues))
@@ -142,6 +268,7 @@ def transcribe(
 
     return TranscribeResult(
         subtitles=subtitles,
+        track=track,
         language=info.language,
         language_probability=info.language_probability,
         duration=duration,

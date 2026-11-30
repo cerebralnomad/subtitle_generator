@@ -44,6 +44,15 @@ class CueTests(unittest.TestCase):
         subs = finalize(group_words(words((0, 0.2, " A."), (1.0, 1.4, " B.")), self.opts), self.opts)
         self.assertLessEqual(subs[0].end, subs[1].start)
 
+    def test_drops_loops_and_punctuation(self):
+        ws = words((0, 1, " ..."), (2, 3, " I want to search the city."),
+                   (4, 5, " I want to search the city."), (6, 6.5, " Hey!"), (7, 7.5, " Hey!"))
+        cues = []
+        for w in ws:  # one cue per word, as if each were its own segment
+            cues += group_words([w], self.opts)
+        texts = [s.content for s in finalize(cues, self.opts)]
+        self.assertEqual(texts, ["I want to search the city.", "Hey!", "Hey!"])
+
     def test_wrap(self):
         self.assertEqual(wrap("short", 42), "short")
         lines = wrap("We were running, and then there was, like, this strange green schmutz,", 42).split("\n")

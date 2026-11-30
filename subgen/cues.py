@@ -97,8 +97,30 @@ def wrap(text: str, line_chars: int) -> str:
     return best
 
 
+def _has_words(text: str) -> bool:
+    return any(ch.isalnum() for ch in text)
+
+
+def drop_junk(cues: list[_Cue]) -> list[_Cue]:
+    """Remove punctuation-only cues and decoding loops.
+
+    Whisper sometimes repeats one sentence over and over inside a single
+    segment (usually over music). A longer line repeated back to back is
+    kept once; short exclamations ("Hey!") may genuinely repeat, so they stay.
+    """
+    out: list[_Cue] = []
+    for cue in cues:
+        if not _has_words(cue.text):
+            continue
+        if out and len(cue.text) > 15 and cue.text.lower() == out[-1].text.lower():
+            continue
+        out.append(cue)
+    return out
+
+
 def finalize(cues: list[_Cue], opts: CueOptions) -> list[srt.Subtitle]:
     """Add linger/minimum duration without overlapping the next cue; build SRT entries."""
+    cues = drop_junk(cues)
     subs: list[srt.Subtitle] = []
     for i, cue in enumerate(cues):
         end = max(cue.end + opts.linger, cue.start + opts.min_duration)

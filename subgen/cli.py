@@ -21,16 +21,22 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-o", "--output", type=Path, help="output .srt (default: next to the video)")
     p.add_argument("-m", "--model", default="small",
                    help="model name in the models folder, or a path to one (default: small)")
-    p.add_argument("-l", "--language", default="auto",
-                   help="spoken language code such as en, de, ja (default: auto-detect)")
+    p.add_argument("-l", "--language", default="en",
+                   help="spoken language code such as en, de, ja, or 'auto' to detect (default: en)")
     p.add_argument("--translate", action="store_true", help="translate the speech into English")
     p.add_argument("--device", choices=["cpu", "cuda"], default="cpu",
                    help="cuda needs the CUDA 12 cuBLAS and cuDNN 9 libraries (default: cpu)")
     p.add_argument("--compute-type", default="default",
                    help="CTranslate2 compute type, e.g. int8, float16 (default: best for device)")
     p.add_argument("--beam-size", type=int, default=5)
-    p.add_argument("--no-vad", action="store_true", help="disable voice-activity filtering")
-    p.add_argument("--audio-track", type=int, default=0, help="audio stream index (default: 0)")
+    p.add_argument("--vad", action="store_true",
+                   help="skip non-speech with a speech filter: faster, but can drop lines "
+                        "spoken over loud music or effects")
+    p.add_argument("--channels", choices=["auto", "center", "mix"], default="auto",
+                   help="surround audio: 'auto' favours the centre (dialogue) channel, "
+                        "'center' uses only it, 'mix' is a plain downmix (default: auto)")
+    p.add_argument("--audio-track", type=int, default=None,
+                   help="audio stream number from --list-tracks (default: the main track in --language)")
     p.add_argument("--list-tracks", action="store_true", help="list the video's audio tracks and exit")
     p.add_argument("--list-models", action="store_true", help="list installed models and exit")
     p.add_argument("--max-cue-seconds", type=float, default=7.0,
@@ -77,7 +83,8 @@ def main(argv: list[str] | None = None) -> int:
         device=args.device,
         compute_type=args.compute_type,
         beam_size=args.beam_size,
-        vad=not args.no_vad,
+        vad=args.vad,
+        channels=args.channels,
         audio_track=args.audio_track,
         threads=args.threads,
         cues=CueOptions(
@@ -114,7 +121,10 @@ def main(argv: list[str] | None = None) -> int:
         speed = result.duration / elapsed if elapsed else 0
         print(
             f"\nDone. Wrote {len(result.subtitles)} subtitles to {output}\n"
-            f"Language: {result.language} ({result.language_probability:.0%})\n"
+            f"Audio track: {result.track.describe()}\n"
+            f"Language: {result.language}"
+            + (f" (detected, {result.language_probability:.0%})" if options.language is None else "")
+            + "\n"
             f"Audio length: {fmt_time(result.duration)}\n"
             f"Total time:   {fmt_time(elapsed)} ({speed:.1f}x real time)",
             file=sys.stderr,

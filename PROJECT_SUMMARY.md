@@ -49,12 +49,15 @@ source .venv/bin/activate
 pip install -e .                          # once
 python tools/download_model.py small      # once, needs internet; saves to ./models
 subgen video.mkv                          # writes video.srt next to the video
-subgen video.mp4 -m tiny -l en -o out.srt
+subgen video.mp4 -m tiny -o out.srt
+subgen video.mkv -l fr                   # French; picks the French audio track ('-l auto' detects)
 subgen video.mkv --list-tracks            # pick another audio stream with --audio-track N
 subgen --list-models
 ```
 
 Models are looked up by name in `$SUBGEN_MODELS_DIR`, `./models`, `~/.local/share/subgen/models` and `/app/share/subgen/models` (Flatpak), or `-m` can be a path. `--device cuda` needs the CUDA 12 cuBLAS and cuDNN 9 libraries, which aren't installed yet.
+
+Audio defaults (learned from a full-movie test): English, the main track in that language (audio-description and commentary tracks are skipped), centre-weighted downmix for 5.1 so dialogue isn't buried, and no speech filter (`--vad` turns it on: faster, but it dropped battle-scene dialogue).
 
 ## Code layout
 
