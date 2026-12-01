@@ -143,10 +143,14 @@ class MainWindow(QMainWindow):
 
         self.video_edit = QLineEdit(placeholderText="Choose a video, or drop one on this window")
         self.video_edit.editingFinished.connect(self._video_typed)
+        # A QLineEdit takes file drops itself and pastes in "file:///…" text,
+        # so let drops on the text fields fall through to the window's handler.
+        self.video_edit.setAcceptDrops(False)
         browse = QPushButton("Browse…", clicked=self.browse_video)
         form.addRow("Video:", self._row(self.video_edit, browse))
 
         self.output_edit = QLineEdit(placeholderText="Saved next to the video")
+        self.output_edit.setAcceptDrops(False)
         save_as = QPushButton("Save as…", clicked=self.browse_output)
         form.addRow("Subtitles:", self._row(self.output_edit, save_as))
 
@@ -297,6 +301,8 @@ class MainWindow(QMainWindow):
     def _video_typed(self) -> None:
         # editingFinished also fires on focus loss; only react to a real change.
         text = self.video_edit.text().strip()
+        if text.startswith("file:"):  # a pasted file URL
+            text = QUrl(text).toLocalFile()
         if text and Path(text).expanduser() != self.video:
             self.set_video(Path(text))
 
