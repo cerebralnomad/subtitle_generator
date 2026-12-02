@@ -1,0 +1,91 @@
+<html>
+<head><title>Subtitle Generator Help</title></head>
+<body>
+<h1>Subtitle Generator Help</h1>
+
+<p>Subtitle Generator listens to the dialogue in a video and writes an
+<b>SRT subtitle file</b> that video players such as VLC, mpv, Kodi and Plex
+can load. Everything runs on your computer. Nothing is uploaded, and no
+internet connection is needed.</p>
+
+<h2>Quick start</h2>
+<ol>
+<li>Click <b>Browse…</b> (or <b>File › Open Video…</b>, Ctrl+O), or drag a
+video file onto the window. MKV and MP4 work best.</li>
+<li>Check the options. The defaults (turbo model, English, automatic audio
+track) suit most English films and shows.</li>
+<li>Click <b>Generate subtitles</b>. The SRT file is saved next to the video
+with the same name, for example <i>Movie.mkv</i> gets <i>Movie.srt</i>, so most
+players pick it up automatically. Use <b>Save as…</b> to save it elsewhere.</li>
+</ol>
+
+<h2>Choosing a model</h2>
+<p>The model is the speech recogniser. There are two:</p>
+<ul>
+<li><b>turbo</b> (the default) is the most accurate. It catches more lines in
+noisy scenes, with strong accents, crosstalk, and dialogue over music or
+explosions, and gets names right more often. It is the slower of the two: on
+an 8-core computer it runs at about 2.5 times real time, so a 2-hour film
+takes around 45 to 50 minutes. It needs about 3.5 GB of memory.</li>
+<li><b>small</b> is about twice as fast and needs about 2 GB of memory, but it
+misses more lines when the audio is busy.</li>
+</ul>
+<p><b>When to pick small:</b> when the dialogue is clear and there's little
+else going on in the soundtrack. A stand-up comedy special is a good example:
+one person speaking into a microphone, with only laughter in between. small
+gives near-perfect subtitles for that in half the time. Interviews, lectures,
+podcasts, talk shows and most sitcoms are similar. small is also the better
+choice for a quick draft, on an older or low-memory computer, and when
+translating into English.</p>
+<p><b>When to pick turbo:</b> films and dramas with action, music or crowd
+scenes, several people talking at once, whispering, accents, or anything where
+missing a line matters.</p>
+<p>If you're unsure, try small first on a show with clean audio. If lines are
+missing, run it again with turbo.</p>
+
+<h2>Spoken language</h2>
+<p>Choose the language people speak in the video. English is the default.
+Setting it is faster and more reliable than <b>Detect automatically</b>, which
+guesses from the first part of the audio and can be fooled by an opening song
+or a scene in another language.</p>
+<p><b>Translate the speech into English subtitles</b> writes English subtitles
+for speech in another language. It's available when the spoken language isn't
+English.</p>
+
+<h2>Audio track</h2>
+<p>Many films have several audio tracks, such as dubs in other languages,
+director's commentary, or audio description for the visually impaired.
+<b>Automatic</b> picks the main track in the spoken language you chose and
+skips commentary and audio-description tracks. The list shows which track it
+will use. Choose a track yourself if it picks the wrong one.</p>
+<p>For 5.1 surround sound the program listens mostly to the centre channel,
+where films put the dialogue, so speech isn't drowned out by music and
+effects.</p>
+
+<h2>While it runs</h2>
+<p>Loading the model and reading the audio take a minute or two before the
+progress bar starts moving. After that you'll see how much of the audio is
+done, how many subtitles have been written so far, the elapsed time and an
+estimate of the time left. The window title shows the percentage too, so you
+can follow it while the window is minimised.</p>
+<p><b>Cancel</b> stops within a few seconds. No subtitle file is written for
+a cancelled run.</p>
+
+<h2>Tips and troubleshooting</h2>
+<ul>
+<li><b>Subtitles look out of sync in the player:</b> check that the player
+loaded this SRT file and not an older one with a similar name.</li>
+<li><b>Lines are missing:</b> use turbo, and check the audio track is the main
+dialogue track in the right language.</li>
+<li><b>"Model not found":</b> the speech model files are missing from the
+installation. Reinstall the app, or for a development copy run
+<code>python tools/download_model.py turbo</code> once.</li>
+<li><b>It's slow:</b> transcription is heavy work for the processor. Close other
+demanding programs, or use small where it fits.</li>
+</ul>
+
+<h2>Command line</h2>
+<p>The same engine is available as the <code>subgen</code> command, for
+batches and scripts. Run <code>subgen --help</code> for its options.</p>
+</body>
+</html>

@@ -25,3 +25,6 @@ subgen-gui = "subgen.gui:main"
 
 [tool.setuptools]
 packages = ["subgen"]
+
+[tool.setuptools.package-data]
+subgen = ["help.html"]

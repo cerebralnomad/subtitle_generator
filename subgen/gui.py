@@ -7,15 +7,18 @@ It runs in a worker thread so the window stays responsive.
 from __future__ import annotations
 
 import sys
+from importlib.resources import files
 from pathlib import Path
 from typing import Optional
 
 from PySide6.QtCore import QLocale, QLoggingCategory, QObject, QSettings, Qt, QThread, QTimer, QUrl, Signal, Slot
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QAction, QDesktopServices, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QDialog,
+    QDialogButtonBox,
     QFileDialog,
     QFormLayout,
     QGroupBox,
@@ -27,6 +30,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QSizePolicy,
+    QTextBrowser,
     QVBoxLayout,
     QWidget,
 )
@@ -73,7 +77,7 @@ class TranscribeWorker(QObject):
     """Runs core.transcribe() and writes the SRT, reporting back via signals."""
 
     stage = Signal(str)
-    progress = Signal(float, float, str)
+    progress = Signal(float, float, str, int)
     succeeded = Signal(object)  # TranscribeResult
     failed = Signal(str)
     cancelled = Signal()
@@ -113,6 +117,21 @@ class TranscribeWorker(QObject):
             self.done.emit()
 
 
+class HelpWindow(QDialog):
+    """The bundled help page (subgen/help.html), shown beside the main window."""
+
+    def __init__(self, parent: QWidget):
+        super().__init__(parent)
+        self.setWindowTitle(f"{APP_NAME} Help")
+        browser = QTextBrowser(openExternalLinks=True)
+        browser.setHtml(files("subgen").joinpath("help.html").read_text(encoding="utf-8"))
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, rejected=self.close)
+        layout = QVBoxLayout(self)
+        layout.addWidget(browser)
+        layout.addWidget(buttons)
+        self.resize(640, 720)
+
+
 class MainWindow(QMainWindow):
     def __init__(self, video: Optional[Path] = None):
         super().__init__()
@@ -126,9 +145,12 @@ class MainWindow(QMainWindow):
         self.clock: Optional[ProgressClock] = None
         self.close_when_done = False
         self.position: Optional[tuple[float, float]] = None
+        self.count = 0  # subtitles so far in the current run
         self.confirmed_output: Optional[Path] = None  # overwrite already OK'd in the save dialog
 
+        self.help_window: Optional[HelpWindow] = None
         self._build_ui()
+        self._build_menus()
         self.tick = QTimer(self, interval=1000, timeout=self._update_elapsed)
         self._set_running(False)
         if video:
@@ -226,6 +248,38 @@ class MainWindow(QMainWindow):
         central = QWidget()
         central.setLayout(root)
         self.setCentralWidget(central)
+
+    def _build_menus(self) -> None:
+        file_menu = self.menuBar().addMenu("&File")
+        self.open_action = QAction("&Open Video…", self, shortcut=QKeySequence.StandardKey.Open,
+                                   triggered=self.browse_video)
+        file_menu.addAction(self.open_action)
+        file_menu.addSeparator()
+        file_menu.addAction(QAction("&Quit", self, shortcut=QKeySequence("Ctrl+Q"),
+                                    triggered=self.close))
+
+        help_menu = self.menuBar().addMenu("&Help")
+        help_menu.addAction(QAction(f"{APP_NAME} &Help", self, shortcut=QKeySequence.StandardKey.HelpContents,
+                                    triggered=self.show_help))
+        help_menu.addSeparator()
+        help_menu.addAction(QAction(f"&About {APP_NAME}", self, triggered=self.show_about))
+
+    def show_help(self) -> None:
+        if self.help_window is None:
+            self.help_window = HelpWindow(self)
+        self.help_window.show()
+        self.help_window.raise_()
+        self.help_window.activateWindow()
+
+    def show_about(self) -> None:
+        QMessageBox.about(
+            self, f"About {APP_NAME}",
+            f"<h3>{APP_NAME} {__version__}</h3>"
+            "<p>Generates SRT subtitles from video files. Speech recognition runs "
+            "entirely on this computer with OpenAI's Whisper models (via faster-whisper); "
+            "nothing is uploaded and no internet connection is needed.</p>"
+            "<p>Licensed under the GNU General Public License v3 or later.</p>",
+        )
 
     @staticmethod
     def _row(*widgets: QWidget) -> QWidget:
@@ -340,6 +394,7 @@ class MainWindow(QMainWindow):
         for w in self.centralWidget().findChildren(QGroupBox):
             w.setEnabled(not running)
         self.start_button.setEnabled(not running)
+        self.open_action.setEnabled(not running)
         self.cancel_button.setEnabled(running)
         self.cancel_button.setVisible(running)
         self.bar.setVisible(running)
@@ -379,6 +434,9 @@ class MainWindow(QMainWindow):
         self.output = output
         self.options = options
         self.clock = ProgressClock()
+        self.count = 0
+        self.video_name = video.name
+        self.setWindowTitle(f"Generating subtitles for {self.video_name}")
         self.bar.setValue(0)
         self.bar.setRange(0, 0)  # busy indicator until transcription starts
         self.stats_label.clear()
@@ -418,12 +476,14 @@ class MainWindow(QMainWindow):
         if msg == "Transcribing":
             self.bar.setRange(0, 1000)
 
-    @Slot(float, float, str)
-    def on_progress(self, done: float, total: float, text: str) -> None:
+    @Slot(float, float, str, int)
+    def on_progress(self, done: float, total: float, text: str, count: int) -> None:
         frac = min(done / total, 1.0) if total else 1.0
         self.bar.setRange(0, 1000)
         self.bar.setValue(int(frac * 1000))
         self.position = (done, total)
+        self.count = count
+        self.setWindowTitle(f"{frac:.0%} · Generating subtitles for {self.video_name}")
         self._update_elapsed()
         if text:
             self.text_label.setText(
@@ -439,6 +499,7 @@ class MainWindow(QMainWindow):
             frac = min(done / total, 1.0) if total else 1.0
             eta = self.clock.eta(frac)
             parts.insert(0, f"{fmt_time(done)} / {fmt_time(total)} of audio")
+            parts.insert(0, f"{self.count:,} subtitle{'' if self.count == 1 else 's'} so far")
             parts.append(f"ETA {fmt_time(eta)}" if eta is not None else "ETA estimating…")
         self.stats_label.setText("    ".join(parts))
 
@@ -477,6 +538,7 @@ class MainWindow(QMainWindow):
         self.worker.deleteLater()
         self.thread = self.worker = None
         self.position = None
+        self.setWindowTitle(APP_NAME)
         self._set_running(False)
         if self.close_when_done:
             self.close()

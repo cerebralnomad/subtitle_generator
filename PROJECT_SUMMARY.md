@@ -49,7 +49,7 @@ pip install -e '.[gui]'                   # once; adds PySide6-Essentials
 subgen-gui                                # or: subgen-gui video.mkv
 ```
 
-Pick or drop a video, then choose the model (turbo default, small faster), spoken language (English default, ~100 languages listed by English and native name, or detect automatically), optional translation to English, and audio track (Automatic shows which track it will use). The SRT goes next to the video unless you pick another path. Progress shows percent, audio position, elapsed time and ETA; Cancel stops within a few seconds. The last model and language are remembered.
+Pick or drop a video, then choose the model (turbo default, small faster), spoken language (English default, ~100 languages listed by English and native name, or detect automatically), optional translation to English, and audio track (Automatic shows which track it will use). The SRT goes next to the video unless you pick another path. Progress shows percent, audio position, elapsed time and ETA; Cancel stops within a few seconds. The window title shows the percentage and file while running, and a counter shows subtitles written so far. The last model and language are remembered. Help › Help (F1) opens the bundled user guide, `subgen/help.html`.
 
 ## Usage (CLI)
 

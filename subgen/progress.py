@@ -62,7 +62,7 @@ class TerminalProgress:
         self.stream.write(f"[{fmt_time(self.elapsed())}] {msg}...\n")
         self.stream.flush()
 
-    def update(self, done: float, total: float, text: str) -> None:
+    def update(self, done: float, total: float, text: str, count: int = 0) -> None:
         frac = min(done / total, 1.0) if total else 1.0
         pct = 100 * frac
         eta = self.clock.eta(frac)

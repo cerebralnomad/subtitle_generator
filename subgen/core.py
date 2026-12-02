@@ -13,8 +13,8 @@ from .models import DEFAULT_MODEL, resolve_model
 
 SAMPLE_RATE = 16000
 
-# progress(done_seconds, total_seconds, latest_text)
-ProgressCallback = Callable[[float, float, str], None]
+# progress(done_seconds, total_seconds, latest_text, subtitles_so_far)
+ProgressCallback = Callable[[float, float, str, int], None]
 # stage(description), called as each slow step begins
 StageCallback = Callable[[str], None]
 # cancel() -> True to stop; polled while decoding and transcribing
@@ -291,11 +291,11 @@ def transcribe(
         elif text:  # no word timings (rare): fall back to the segment
             cues.extend(group_words([_SegWord(seg.start, seg.end, text)], options.cues))
         if progress:
-            progress(min(seg.end, duration), duration, text)
+            progress(min(seg.end, duration), duration, text, len(cues))
 
     subtitles = finalize(cues, options.cues)
     if progress:
-        progress(duration, duration, "")
+        progress(duration, duration, "", len(subtitles))
 
     return TranscribeResult(
         subtitles=subtitles,

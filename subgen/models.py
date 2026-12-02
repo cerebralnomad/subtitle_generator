@@ -30,8 +30,8 @@ MODEL_NOTES = {
     ),
     "small": (
         "About twice as fast as turbo and needs about 2 GB of RAM, but misses "
-        "more lines. Pick it for clear dialogue (a sitcom, an interview, a "
-        "lecture), for a quick draft, or on an older or low-memory computer. "
+        "more lines. Pick it for clear dialogue (a stand-up special, a sitcom, "
+        "an interview, a lecture), for a quick draft, or on an older or low-memory computer. "
         "Also better than turbo when translating."
     ),
 }
